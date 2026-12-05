@@ -215,6 +215,7 @@ cd agropredic_ml_APF3
 ./ejecutar_pipeline.sh
 cd ..
 python scripts/export_apf3_model.py
+npm test
 npm run typecheck
 npm run lint
 npm run build
@@ -245,3 +246,6 @@ Si se reemplazan los datos sintéticos por datos reales:
 | `src/lib/simulation/apf3/features.ts` | Traducción de `SimulationInput` a features. |
 | `src/lib/simulation/apf3/engine.ts` | Motor APF3 que implementa el contrato. |
 | `src/lib/simulation/engine.ts` | Enrutador APF3 / demo v0. |
+| `tests/simulation/engine.test.ts` | Pruebas funcionales del enrutador y del motor APF3. |
+| `tests/simulation/features.test.ts` | Pruebas de traducción de escenarios y predicción. |
+| `tests/simulation/fixtures.ts` | Entradas reutilizables para las pruebas. |
