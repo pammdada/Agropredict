@@ -19,8 +19,19 @@ const WATER_FEATURES = APF3_MODEL.features.filter((f): f is Apf3Feature => (WATE
 
 const round = (n: number, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 
+function historyYearsFor(input: SimulationInput): number {
+  const h = input.farm.yieldHistory?.filter((r) => {
+    const m = /^([0-9]{4})-[0-9]{4}$/.exec(r.campaign);
+    const start = m ? Number(m[1]) : Number.MAX_SAFE_INTEGER;
+    const cm = /^([0-9]{4})-[0-9]{4}$/.exec(input.campaign);
+    const current = cm ? Number(cm[1]) : Number.MAX_SAFE_INTEGER;
+    return Number.isFinite(r.yieldTHa) && r.yieldTHa > 0 && start < current;
+  });
+  return h && h.length > 0 ? h.length : input.farm.historyYears;
+}
+
 function confidenceOf(input: SimulationInput): SimulationResult["confidence"] {
-  return { ...confidenceFor(APF3_MODEL, input.farm.historyYears, input.horizon) };
+  return { ...confidenceFor(APF3_MODEL, historyYearsFor(input), input.horizon) };
 }
 
 function outcome(key: ScenarioOutcome["key"], label: string, value: number, baseline: number): ScenarioOutcome {

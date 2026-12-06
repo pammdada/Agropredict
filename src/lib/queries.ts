@@ -36,3 +36,12 @@ export async function listSimulations(orgId: string, opts: { farmId?: string; li
     .orderBy(desc(schema.simulations.createdAt))
     .limit(opts.limit ?? 200);
 }
+
+export async function listFarmCampaigns(orgId: string, farmId: string) {
+  const db = await getDb();
+  return db
+    .select()
+    .from(schema.farmCampaigns)
+    .where(and(eq(schema.farmCampaigns.orgId, orgId), eq(schema.farmCampaigns.farmId, farmId)))
+    .orderBy(desc(schema.farmCampaigns.campaign));
+}

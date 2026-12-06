@@ -207,6 +207,24 @@ export const farms = pgTable("farms", {
   deletedAt: deletedAt(),
 });
 
+export const farmCampaigns = pgTable(
+  "farm_campaigns",
+  {
+    id: id(),
+    orgId: orgId(),
+    farmId: uuid("farm_id")
+      .notNull()
+      .references(() => farms.id),
+    campaign: text("campaign").notNull(), // "2024-2025"
+    yieldTHa: doublePrecision("yield_t_ha").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("farm_campaigns_org_farm_campaign").on(t.orgId, t.farmId, t.campaign),
+    index("farm_campaigns_org_farm").on(t.orgId, t.farmId),
+  ],
+);
+
 export type SimulationType = "YIELD" | "COLD_CHAIN";
 
 export const simulations = pgTable(

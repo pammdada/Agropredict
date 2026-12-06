@@ -50,6 +50,26 @@ describe("buildApf3Features", () => {
     assert.equal(features.n_campanas_previas, 8);
     assert.equal(features.hectareas, 120);
   });
+
+  it("usa historial real por campaña cuando existe", () => {
+    const input = makeInput({
+      campaign: "2026-2027",
+      farm: {
+        ...makeInput().farm,
+        historyYears: 99,
+        yieldHistory: [
+          { campaign: "2022-2023", yieldTHa: 18 },
+          { campaign: "2024-2025", yieldTHa: 22 },
+          { campaign: "2023-2024", yieldTHa: 20 },
+          { campaign: "2026-2027", yieldTHa: 99 },
+        ],
+      },
+    });
+    const features = buildApf3Features(input);
+    assert.equal(features.rend_prev, 22);
+    assert.ok(Math.abs(features.rend_media_hist - 20) < 1e-9);
+    assert.equal(features.n_campanas_previas, 3);
+  });
 });
 
 describe("predictYieldFromFeatures", () => {

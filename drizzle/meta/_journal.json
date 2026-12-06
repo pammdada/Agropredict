@@ -8,6 +8,13 @@
       "when": 1792092813722,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796521042121,
+      "tag": "0001_farm_campaigns",
+      "breakpoints": true
     }
   ]
 }

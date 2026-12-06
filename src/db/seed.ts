@@ -188,6 +188,19 @@ export async function seed(db: DB): Promise<void> {
     .values({ orgId: norte.id, name: "Fundo El Algarrobo", cropId: mango.id, zoneId: piura.id, variety: "Kent", hectares: 70, historyYears: 4 })
     .returning();
 
+  // -- Rendimiento real por campaña (historial usado por APF3 cuando existe) --
+  const campaignRows = [
+    { farm: santaRosa, orgId: valle.id, rows: [["2017-2018",18.9],["2018-2019",19.6],["2019-2020",20.1],["2020-2021",18.4],["2021-2022",19.2],["2022-2023",18.7],["2023-2024",20.3],["2024-2025",19.8]] },
+    { farm: esperanza, orgId: valle.id, rows: [["2020-2021",18.1],["2021-2022",19.0],["2022-2023",18.3],["2023-2024",19.7],["2024-2025",19.1]] },
+    { farm: sanJose, orgId: valle.id, rows: [["2023-2024",19.4],["2024-2025",19.9]] },
+    { farm: algarrobo, orgId: norte.id, rows: [["2021-2022",15.2],["2022-2023",16.0],["2023-2024",15.7],["2024-2025",16.4]] },
+  ];
+  for (const c of campaignRows) {
+    await db.insert(s.farmCampaigns).values(
+      c.rows.map(([campaign, yieldTHa]) => ({ orgId: c.orgId, farmId: c.farm.id, campaign: String(campaign), yieldTHa: Number(yieldTHa) })),
+    );
+  }
+
   // ── Alert rules ──
   for (const org of [valle, norte]) {
     await db.insert(s.alertRules).values([

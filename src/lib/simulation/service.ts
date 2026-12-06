@@ -1,5 +1,5 @@
 import "server-only";
-import { and, count, eq, isNull } from "drizzle-orm";
+import { and, asc, count, eq, isNull } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { audit, track } from "@/lib/audit";
 import type { OrgContext } from "@/lib/auth/context";
@@ -33,17 +33,29 @@ export async function runSimulation(ctx: OrgContext, params: RunParams) {
     .innerJoin(schema.crops, eq(schema.crops.id, schema.farms.cropId))
     .innerJoin(schema.zones, eq(schema.zones.id, schema.farms.zoneId))
     .where(and(eq(schema.farms.id, params.farmId), eq(schema.farms.orgId, ctx.org.id), isNull(schema.farms.deletedAt)));
-  if (!row) throw new UserError("El fundo no existe en tu organización.");
+  if (!row) throw new UserError("El fundo no existe en tu organizaci??n.");
 
   let corridor: typeof schema.corridors.$inferSelect | undefined;
   if (params.type === "COLD_CHAIN") {
     [corridor] = await db.select().from(schema.corridors).where(eq(schema.corridors.id, params.corridorId ?? ""));
-    if (!corridor) throw new UserError("Selecciona un corredor logístico.");
+    if (!corridor) throw new UserError("Selecciona un corredor log??stico.");
   }
+
+  const historyRows = await db
+    .select({ campaign: schema.farmCampaigns.campaign, yieldTHa: schema.farmCampaigns.yieldTHa })
+    .from(schema.farmCampaigns)
+    .where(and(eq(schema.farmCampaigns.orgId, ctx.org.id), eq(schema.farmCampaigns.farmId, row.farm.id)))
+    .orderBy(asc(schema.farmCampaigns.campaign));
 
   const input: SimulationInput = {
     type: params.type,
-    farm: { id: row.farm.id, name: row.farm.name, hectares: row.farm.hectares, historyYears: row.farm.historyYears },
+    farm: {
+      id: row.farm.id,
+      name: row.farm.name,
+      hectares: row.farm.hectares,
+      historyYears: row.farm.historyYears,
+      yieldHistory: historyRows.length > 0 ? historyRows : undefined,
+    },
     crop: { code: row.crop.code, name: row.crop.name, baseYieldTHa: row.crop.baseYieldTHa },
     zone: { code: row.zone.code, name: row.zone.name },
     corridor: corridor && { code: corridor.code, name: corridor.name, distanceKm: corridor.distanceKm, transitHours: corridor.transitHours },
@@ -55,7 +67,7 @@ export async function runSimulation(ctx: OrgContext, params: RunParams) {
   const result = engine.run(input);
   const name =
     params.name?.trim() ||
-    `${row.farm.name} · ${params.type === "YIELD" ? "Rendimiento" : `Frío ${corridor?.name}`} · ${CLIMATE_LABELS[params.climate]}`;
+    `${row.farm.name} - ${params.type === "YIELD" ? "Rendimiento" : `Fr?o ${corridor?.name}`} - ${CLIMATE_LABELS[params.climate]}`;
 
   const [{ previous }] = await db.select({ previous: count() }).from(schema.simulations).where(eq(schema.simulations.orgId, ctx.org.id));
   const [sim] = await db
@@ -63,7 +75,7 @@ export async function runSimulation(ctx: OrgContext, params: RunParams) {
     .values({ orgId: ctx.org.id, userId: ctx.user.id, farmId: row.farm.id, type: params.type, name, input, result, modelVersion: result.modelVersion })
     .returning();
 
-  // Domain event simulation.completed → alert evaluation + product analytics.
+  // Domain event simulation.completed ??? alert evaluation + product analytics.
   await evaluateAlertRules(ctx.org.id, sim.id, row.farm.id, row.farm.name, params.type, result);
   await track("simulation.completed", ctx.org.id, ctx.user.id, { type: params.type, climate: params.climate, first: previous === 0 });
   await audit({ action: "simulation.completed", orgId: ctx.org.id, actorUserId: ctx.user.id, target: sim.id });
@@ -101,8 +113,8 @@ async function evaluateAlertRules(
       title: `${hit.name} en ${farmName}`,
       message:
         type === "YIELD"
-          ? `El escenario central proyecta ${fmt(central.deltaPct)} % frente a la campaña base (umbral ${fmt(hit.threshold)} %).`
-          : `La merma central estimada es ${fmt(central.value)} % por envío (umbral ${fmt(hit.threshold)} %).`,
+          ? `El escenario central proyecta ${fmt(central.deltaPct)} % frente a la campa??a base (umbral ${fmt(hit.threshold)} %).`
+          : `La merma central estimada es ${fmt(central.value)} % por env??o (umbral ${fmt(hit.threshold)} %).`,
     })
     .returning();
   await track("alert.triggered", orgId, null, { severity: hit.severity, metric });

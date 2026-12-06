@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireOrgContext } from "@/lib/auth/context";
 import { fmtNum } from "@/lib/format";
-import { getCatalogOptions, listSimulations } from "@/lib/queries";
+import { getCatalogOptions, listFarmCampaigns, listSimulations } from "@/lib/queries";
 import { FarmForm } from "../farm-form";
 import { DeleteFarmButton } from "./delete-farm";
 
@@ -30,7 +30,10 @@ export default async function FarmDetailPage({ params, searchParams }: { params:
     .where(and(eq(schema.farms.id, id), eq(schema.farms.orgId, ctx.org.id), isNull(schema.farms.deletedAt)));
   if (!row) notFound();
   const { crops, zones } = await getCatalogOptions();
-  const sims = await listSimulations(ctx.org.id, { farmId: id });
+  const [sims, campaigns] = await Promise.all([
+    listSimulations(ctx.org.id, { farmId: id }),
+    listFarmCampaigns(ctx.org.id, id),
+  ]);
   const { farm, crop, zone } = row;
 
   return (
@@ -73,14 +76,42 @@ export default async function FarmDetailPage({ params, searchParams }: { params:
             {ctx.can("farm:delete") && <DeleteFarmButton id={farm.id} name={farm.name} />}
           </CardContent>
         </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Simulaciones del fundo</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <SimulationsTable rows={sims} compact />
-          </CardContent>
-        </Card>
+        <div className="grid gap-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Historial real de rendimiento</CardTitle>
+              <CardDescription>
+                {campaigns.length > 0
+                  ? "Estas campañas alimentan rend_prev/rend_media_hist del modelo APF3 (solo campañas anteriores a la campaña simulada)."
+                  : "Sin campañas registradas: APF3 usa baseYieldTHa e historyYears como aproximación."}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {campaigns.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No hay historial de campañas registrado.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead><tr className="border-b text-left text-muted-foreground"><th className="py-2 pr-4 font-medium">Campaña</th><th className="py-2 font-medium">Rendimiento (t/ha)</th></tr></thead>
+                    <tbody>
+                      {campaigns.map((c) => (
+                        <tr key={c.id} className="border-b last:border-0"><td className="py-2 pr-4">{c.campaign}</td><td className="py-2">{fmtNum(c.yieldTHa)}</td></tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle>Simulaciones del fundo</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <SimulationsTable rows={sims} compact />
+            </CardContent>
+          </Card>
+        </div>
       </div>
     </>
   );

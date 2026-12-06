@@ -11,15 +11,26 @@ export const CLIMATE_LABELS: Record<ClimateScenario, string> = {
   custom: "Personalizado",
 };
 
+export interface FarmCampaignYield {
+  campaign: string; // e.g. "2024-2025"
+  yieldTHa: number;
+}
+
 export interface SimulationInput {
   type: SimulationKind;
-  farm: { id: string; name: string; hectares: number; historyYears: number };
+  farm: {
+    id: string;
+    name: string;
+    hectares: number;
+    historyYears: number;
+    yieldHistory?: FarmCampaignYield[]; // ordered oldest->newest; when present drives APF3 history features
+  };
   crop: { code: string; name: string; baseYieldTHa: number };
   zone: { code: string; name: string };
   corridor?: { code: string; name: string; distanceKm: number; transitHours: number };
   campaign: string; // e.g. "2026-2027"
   climate: ClimateScenario;
-  anomalyIndex?: number; // custom scenario, °C of sea-surface anomaly (-3..3)
+  anomalyIndex?: number; // custom ONI anomaly (clamped by model to observed range)
   horizon: number; // YIELD: months; COLD_CHAIN: days
 }
 
