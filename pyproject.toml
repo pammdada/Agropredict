@@ -1,0 +1,13 @@
+[project]
+name = "agropredic-ml-tools"
+version = "0.1.0"
+description = "Herramientas Python para evaluación y exportación del modelo APF3 de AgroPredic."
+requires-python = ">=3.11"
+dependencies = [
+  "numpy>=2.0,<3",
+  "pandas>=2.2,<4",
+  "scikit-learn>=1.5,<2",
+]
+
+[tool.uv]
+package = false
