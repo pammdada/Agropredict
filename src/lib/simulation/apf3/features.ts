@@ -1,16 +1,28 @@
 import type { SimulationInput } from "../contract";
 import { APF3_MODEL, type Apf3Feature, type Apf3Features } from "./model";
 
+const NAMED_ANOMALIES = { neutral: 0, nino_moderate: 1.3, nino_strong: 2.6 } as const;
+
+export function observedAnomalyBounds() {
+  const b = APF3_MODEL.scenario.observedAnomaly;
+  return { min: b?.min ?? -3, max: b?.max ?? 3 };
+}
+
+export function clampAnomaly(value: number): number {
+  const { min, max } = observedAnomalyBounds();
+  return Math.max(min, Math.min(max, value));
+}
+
 export function anomalyOf(input: SimulationInput): number {
   switch (input.climate) {
     case "neutral":
-      return 0;
+      return NAMED_ANOMALIES.neutral;
     case "nino_moderate":
-      return 1.3;
+      return NAMED_ANOMALIES.nino_moderate;
     case "nino_strong":
-      return 2.6;
+      return NAMED_ANOMALIES.nino_strong;
     case "custom":
-      return Math.max(-3, Math.min(3, input.anomalyIndex ?? 0));
+      return clampAnomaly(input.anomalyIndex ?? 0);
   }
 }
 
@@ -27,8 +39,7 @@ function precipitation(feature: Apf3Feature, anomaly: number): number {
 export function buildApf3Features(input: SimulationInput): Apf3Features {
   const anomaly = anomalyOf(input);
   const baseYield = input.crop.baseYieldTHa;
-
-  return {
+  const all: Record<string, number> = {
     oni_djf_previo: anomaly,
     anom_tmax_ene_mar: climateValue("anom_tmax_ene_mar", anomaly),
     anom_tmean_abr_jun: climateValue("anom_tmean_abr_jun", anomaly),
@@ -42,4 +53,7 @@ export function buildApf3Features(input: SimulationInput): Apf3Features {
     hr_set_nov: climateValue("hr_set_nov", anomaly),
     precip_ene_mar_cosecha: precipitation("precip_ene_mar_cosecha", anomaly),
   };
+  const out = {} as Apf3Features;
+  for (const name of APF3_MODEL.features) out[name] = all[name];
+  return out;
 }

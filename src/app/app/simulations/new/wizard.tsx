@@ -13,12 +13,13 @@ import { cn } from "@/lib/utils";
 import { runSimulationAction } from "../../actions";
 
 type Opt = { id: string; label: string; detail: string };
-
+const ANOMALY_MIN = -1.6;
+const ANOMALY_MAX = 2.5;
 const CLIMATES: { key: ClimateScenario; detail: string }[] = [
   { key: "neutral", detail: "Condiciones dentro de lo normal (anomalía 0 °C)." },
   { key: "nino_moderate", detail: "Anomalía del mar de ~+1,3 °C frente a la costa." },
-  { key: "nino_strong", detail: "Anomalía de ~+2,6 °C, como 1997-98 o 2017." },
-  { key: "custom", detail: "Define tu propio índice de anomalía (−3 a +3 °C)." },
+  { key: "nino_strong", detail: "Anomalía de ~+2,6 °C, como 1997-98 o 2017 (extrapolación leve sobre lo observado)." },
+  { key: "custom", detail: `Define tu propio índice de anomalía (${ANOMALY_MIN.toFixed(1)} a +${ANOMALY_MAX.toFixed(1)} °C, rango observado).` },
 ];
 
 const STEPS = ["Qué simular", "Escenario", "Confirmar"];
@@ -175,17 +176,18 @@ export function Wizard({
                   <input
                     id="anomaly"
                     type="range"
-                    min={-3}
-                    max={3}
+                    min={ANOMALY_MIN}
+                    max={ANOMALY_MAX}
                     step={0.1}
                     value={anomaly}
                     onChange={(e) => setAnomaly(Number(e.target.value))}
                     className="accent-[var(--primary)]"
                   />
                   <div className="flex justify-between text-xs text-muted-foreground">
-                    <span>−3 °C (La Niña)</span>
-                    <span>+3 °C (Niño extremo)</span>
+                    <span>{ANOMALY_MIN.toFixed(1)} °C (observado mínimo)</span>
+                    <span>+{ANOMALY_MAX.toFixed(1)} °C (observado máximo)</span>
                   </div>
+                  <p className="text-xs text-muted-foreground">El rango se limita a valores observados en el dataset (ONI -1.6 a +2.5 °C) para evitar extrapolación.</p>
                 </div>
               )}
               <div className="grid gap-4 sm:grid-cols-2">
@@ -221,7 +223,7 @@ export function Wizard({
                   ["Escenario", climate === "custom" ? `Personalizado (${anomaly > 0 ? "+" : ""}${anomaly.toFixed(1)} °C)` : CLIMATE_LABELS[climate]],
                   ["Campaña", campaign],
                   ["Horizonte", `${horizon} ${type === "YIELD" ? "meses" : "días"}`],
-                  ["Confianza esperada", farm.historyYears >= 6 ? "Alta" : farm.historyYears >= 3 ? "Media" : "Baja"],
+                  ["Confianza esperada", farm.historyYears >= 6 ? "Media/Alta (según cobertura)" : farm.historyYears >= 3 ? "Media" : "Baja"],
                 ].map(([k, v]) => (
                   <div key={k}>
                     <dt className="text-xs text-muted-foreground">{k}</dt>
@@ -234,7 +236,7 @@ export function Wizard({
                 <Input id="sim-name" className="h-9" value={name} onChange={(e) => setName(e.target.value)} placeholder="Se genera automáticamente si lo dejas vacío" />
               </div>
               <p className="text-xs text-muted-foreground">
-                Rendimiento de uva en Ica usa el modelo APF3 (Ridge) con datos sintéticos; cadena de frío y otros cultivos usan el motor demo v0. Con los mismos parámetros obtendrás el mismo resultado y el resultado se rotulará como datos sintéticos.
+                Rendimiento de uva en Ica usa el modelo APF3 (Random Forest, v3) con datos sintéticos y cobertura calibrada; cadena de frío y otros cultivos usan el motor demo v0. Con los mismos parámetros obtendrás el mismo resultado. Los escenarios personalizados se limitan al rango ONI observado.
               </p>
             </>
           )}

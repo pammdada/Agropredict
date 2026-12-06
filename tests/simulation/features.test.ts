@@ -11,42 +11,36 @@ import { productionEngine } from "../../src/lib/simulation/engine";
 import { centralOf, makeInput } from "./fixtures";
 
 describe("anomalyOf", () => {
-  it("traduce los escenarios y limita custom", () => {
+  it("traduce los escenarios y limita custom al rango observado", () => {
+    const { min, max } = APF3_MODEL.scenario.observedAnomaly ?? { min: -1.6, max: 2.5 };
     assert.equal(anomalyOf(makeInput({ climate: "neutral" })), 0);
     assert.equal(anomalyOf(makeInput({ climate: "nino_moderate" })), 1.3);
     assert.equal(anomalyOf(makeInput({ climate: "nino_strong" })), 2.6);
-    assert.equal(anomalyOf(makeInput({ climate: "custom", anomalyIndex: 99 })), 3);
-    assert.equal(anomalyOf(makeInput({ climate: "custom", anomalyIndex: -99 })), -3);
+    assert.equal(anomalyOf(makeInput({ climate: "custom", anomalyIndex: 99 })), max);
+    assert.equal(anomalyOf(makeInput({ climate: "custom", anomalyIndex: -99 })), min);
     assert.equal(anomalyOf(makeInput({ climate: "custom" })), 0);
   });
 });
 
 describe("buildApf3Features", () => {
-  it("construye exactamente las 12 features declaradas", () => {
+  it("construye exactamente las 8 features declaradas", () => {
     const features = buildApf3Features(makeInput());
     assert.deepEqual(Object.keys(features).sort(), [...APF3_FEATURES].sort());
+    assert.equal(APF3_FEATURES.length, 8);
   });
 
   it("aplica el mapeo de escenario guardado en model.json", () => {
-    const features = buildApf3Features(makeInput({ climate: "nino_strong" }));
-    const anomaly = 2.6;
-    const climateFeatures = [
-      "anom_tmax_ene_mar",
-      "anom_tmean_abr_jun",
-      "precip_ene_mar_prev",
-      "anom_tmean_set_nov",
-      "hr_set_nov",
-      "precip_ene_mar_cosecha",
-    ] as const;
+    const anomaly = 1.3;
+    const features = buildApf3Features(makeInput({ climate: "nino_moderate" }));
+    const climateFeatures = ["anom_tmax_ene_mar", "anom_tmean_abr_jun", "precip_ene_mar_prev"] as const;
 
     assert.equal(features.oni_djf_previo, anomaly);
-    assert.equal(features.oni_djf_cosecha, anomaly);
     for (const feature of climateFeatures) {
       const mapping = APF3_MODEL.scenario.climates[feature];
+      assert.ok(mapping);
       assert.ok(Math.abs(features[feature] - (mapping.intercept + mapping.slope * anomaly)) < 1e-9);
     }
     assert.ok(features.precip_ene_mar_prev >= 0);
-    assert.ok(features.precip_ene_mar_cosecha >= 0);
   });
 
   it("toma las variables no climáticas del input", () => {
@@ -65,12 +59,14 @@ describe("predictYieldFromFeatures", () => {
     assert.ok(Math.abs(prediction - centralOf(productionEngine.run(input))) <= 0.005);
   });
 
-  it("es igual al intercepto más la suma de contribuciones", () => {
+  it("la contribución surrogate es consistente con sus parámetros", () => {
     const features = buildApf3Features(makeInput({ climate: "nino_moderate" }));
-    const reconstructed = APF3_FEATURES.reduce(
-      (total, name) => total + featureContribution(name, features),
-      APF3_MODEL.intercept,
-    );
-    assert.ok(Math.abs(reconstructed - predictYieldFromFeatures(features)) < 1e-9);
+    const s = APF3_MODEL.surrogateExplainer;
+    const reconstructed = APF3_FEATURES.reduce((total, name, index) => {
+      const z = (features[name] - s.means[index]) / s.scales[index];
+      return total + s.coefficients[index] * z;
+    }, s.intercept);
+    const fromFn = APF3_FEATURES.reduce((total, name) => total + featureContribution(name, features), s.intercept);
+    assert.ok(Math.abs(reconstructed - fromFn) < 1e-9);
   });
 });

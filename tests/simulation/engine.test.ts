@@ -99,8 +99,9 @@ describe("apf3Engine: contrato de salida", () => {
     assert.equal(result.totals.length, 2);
     assert.ok(Math.abs(result.totals[0].value - expectedTotal) <= 0.51);
 
-    assert.ok(result.confidence.score >= 0.35 && result.confidence.score <= 0.9);
+    assert.ok(result.confidence.score >= 0.35 && result.confidence.score <= 0.85);
     assert.ok(["alta", "media", "baja"].includes(result.confidence.level));
+    assert.match(result.confidence.rationale, /Cobertura empírica/);
     assert.ok(!Number.isNaN(Date.parse(result.generatedAt)));
   });
 
@@ -113,7 +114,7 @@ describe("apf3Engine: contrato de salida", () => {
   it("no produce valores no finitos en ningún escenario ni horizonte", () => {
     const climates: ClimateScenario[] = ["neutral", "nino_moderate", "nino_strong", "custom"];
     for (const climate of climates) {
-      const result = productionEngine.run(makeInput({ climate, anomalyIndex: -3, horizon: 12 }));
+      const result = productionEngine.run(makeInput({ climate, anomalyIndex: -1.6, horizon: 12 }));
       for (const scenario of result.scenarios) {
         assert.ok(Number.isFinite(scenario.value));
         assert.ok(Number.isFinite(scenario.deltaPct));
@@ -138,38 +139,48 @@ describe("apf3Engine: sensibilidad y regresión", () => {
     assert.ok(moderate > strong);
   });
 
-  it("aplica el mapeo custom y limita la anomalía al rango [-3, 3]", () => {
+  it("aplica el mapeo custom y limita la anomalía al rango observado", () => {
     const neutral = centralOf(productionEngine.run(makeInput({ climate: "neutral" })));
     const strong = centralOf(productionEngine.run(makeInput({ climate: "nino_strong" })));
-    const customStrong = centralOf(productionEngine.run(makeInput({ climate: "custom", anomalyIndex: 2.6 })));
     const customMax = centralOf(productionEngine.run(makeInput({ climate: "custom", anomalyIndex: 99 })));
-    const customThree = centralOf(productionEngine.run(makeInput({ climate: "custom", anomalyIndex: 3 })));
-    const laNina = centralOf(productionEngine.run(makeInput({ climate: "custom", anomalyIndex: -3 })));
+    const customObservedMax = centralOf(productionEngine.run(makeInput({ climate: "custom", anomalyIndex: 2.5 })));
+    const customMin = centralOf(productionEngine.run(makeInput({ climate: "custom", anomalyIndex: -99 })));
+    const customObservedMin = centralOf(productionEngine.run(makeInput({ climate: "custom", anomalyIndex: -1.6 })));
 
-    assert.equal(customStrong, strong);
-    assert.equal(customMax, customThree);
-    assert.ok(customMax < strong);
-    assert.ok(laNina > neutral);
+    assert.equal(customMax, customObservedMax);
+    assert.equal(customMin, customObservedMin);
+    // Niño fuerte (2.6) está ligeramente fuera del rango observado; custom queda limitado a 2.5.
+    assert.ok(customObservedMax <= strong);
+    assert.ok(customObservedMin >= neutral);
   });
 
-  it("las hectáreas son un predictor y escalan el volumen total", () => {
+  it("las hectáreas escalan el volumen total y el modelo responde a la escala", () => {
     const small = productionEngine.run(makeInput({ farm: { ...makeInput().farm, hectares: 120 } }));
     const large = productionEngine.run(makeInput({ farm: { ...makeInput().farm, hectares: 240 } }));
 
-    assert.ok(centralOf(small) > centralOf(large));
     assert.ok(small.totals && large.totals);
     assert.ok(Math.abs(small.totals[0].value - centralOf(small) * 120) <= 0.51);
     assert.ok(Math.abs(large.totals[0].value - centralOf(large) * 240) <= 0.51);
-    assert.ok(large.totals[0].value > small.totals[0].value * 1.9);
+    // RF no impone linealidad; el total debe escalar casi proporcional a hectáreas.
+    assert.ok(large.totals[0].value > small.totals[0].value * 1.8);
+    assert.ok(large.totals[0].value < small.totals[0].value * 2.2);
   });
 
-  it("mantiene los valores golden del modelo v2.0", () => {
+  it("mantiene los valores golden del modelo v3.0", () => {
     const neutral = centralOf(productionEngine.run(makeInput({ climate: "neutral" })));
     const moderate = centralOf(productionEngine.run(makeInput({ climate: "nino_moderate" })));
     const strong = centralOf(productionEngine.run(makeInput({ climate: "nino_strong" })));
 
-    assert.equal(neutral, 19.63);
-    assert.equal(moderate, 18.06);
-    assert.equal(strong, 16.49);
+    assert.equal(neutral, 20.06);
+    assert.equal(moderate, 18.91);
+    assert.equal(strong, 17.06);
+  });
+
+  it("el intervalo calibrado cumple cobertura >= 80% en las tres validaciones", () => {
+    assert.ok((APF3_MODEL.metrics.coverageLofoPct ?? 0) >= 80);
+    assert.ok((APF3_MODEL.metrics.coverageLocoPct ?? 0) >= 80);
+    assert.ok((APF3_MODEL.metrics.coverageRollingPct ?? 0) >= 80);
   });
 });
+
+

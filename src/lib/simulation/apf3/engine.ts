@@ -8,41 +8,23 @@ import type {
 } from "../contract";
 import { buildApf3Features } from "./features";
 import { APF3_MODEL, featureContribution, predictYieldFromFeatures, type Apf3Feature } from "./model";
+import { confidenceFor } from "../confidence";
 
 const MONTHS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Set", "Oct", "Nov", "Dic"];
 const HISTORY_FEATURES: Apf3Feature[] = ["rend_prev", "rend_media_hist", "n_campanas_previas"];
-const THERMAL_FEATURES: Apf3Feature[] = [
-  "oni_djf_previo",
-  "anom_tmax_ene_mar",
-  "anom_tmean_abr_jun",
-  "oni_djf_cosecha",
-  "anom_tmean_set_nov",
-];
-const WATER_FEATURES: Apf3Feature[] = ["precip_ene_mar_prev", "hr_set_nov", "precip_ene_mar_cosecha"];
+const THERMAL_CANDIDATES = ["oni_djf_previo", "anom_tmax_ene_mar", "anom_tmean_abr_jun", "oni_djf_cosecha", "anom_tmean_set_nov"] as const;
+const WATER_CANDIDATES = ["precip_ene_mar_prev", "hr_set_nov", "precip_ene_mar_cosecha"] as const;
+const THERMAL_FEATURES = APF3_MODEL.features.filter((f): f is Apf3Feature => (THERMAL_CANDIDATES as readonly string[]).includes(f));
+const WATER_FEATURES = APF3_MODEL.features.filter((f): f is Apf3Feature => (WATER_CANDIDATES as readonly string[]).includes(f));
 
 const round = (n: number, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 
 function confidenceOf(input: SimulationInput): SimulationResult["confidence"] {
-  const base = Math.min(0.9, 0.5 + input.farm.historyYears * 0.05);
-  const horizonPenalty = input.horizon > 6 ? Math.min(0.15, (input.horizon - 6) * 0.02) : 0;
-  const score = round(Math.max(0.35, base - horizonPenalty), 2);
-  const level = score >= 0.8 ? "alta" : score >= 0.65 ? "media" : "baja";
-  return {
-    level,
-    score,
-    rationale: `Modelo APF3 con cobertura de validación ${APF3_MODEL.metrics.coveragePct.toFixed(1)} %; ${input.farm.historyYears} ${
-      input.farm.historyYears === 1 ? "año" : "años"
-    } de historial y horizonte de ${input.horizon} meses.`,
-  };
+  return { ...confidenceFor(APF3_MODEL, input.farm.historyYears, input.horizon) };
 }
 
 function outcome(key: ScenarioOutcome["key"], label: string, value: number, baseline: number): ScenarioOutcome {
-  return {
-    key,
-    label,
-    value: round(value, 2),
-    deltaPct: round(((value - baseline) / baseline) * 100, 1),
-  };
+  return { key, label, value: round(value, 2), deltaPct: round(((value - baseline) / baseline) * 100, 1) };
 }
 
 function actionsFor(drop: number, central: number, pessimistic: number): RecommendedAction[] {
@@ -90,7 +72,6 @@ export const apf3Engine: SimulationEngine = {
   version: APF3_MODEL.version,
   run(input) {
     if (input.type !== "YIELD") throw new Error("El motor APF3 solo admite simulaciones de rendimiento.");
-
     const features = buildApf3Features(input);
     const baseline = input.crop.baseYieldTHa;
     const central = round(predictYieldFromFeatures(features), 2);
@@ -107,27 +88,14 @@ export const apf3Engine: SimulationEngine = {
     const thermal = THERMAL_FEATURES.reduce((sum, name) => sum + featureContribution(name, features), 0);
     const water = WATER_FEATURES.reduce((sum, name) => sum + featureContribution(name, features), 0);
 
-    const factors: Factor[] = [
-      factor(
-        "Historial productivo del fundo",
-        history,
-        baseline,
-        `Rendimiento previo, media histórica y experiencia del fundo frente al promedio del dataset (${APF3_MODEL.training.meanYield.toFixed(1)} t/ha).`,
-      ),
-      factor(
-        "Estrés térmico y señal ENSO",
-        thermal,
-        baseline,
-        "Anomalías de temperatura en verano, floración y maduración, junto con el ONI previo y de cosecha.",
-      ),
-      factor(
-        "Lluvias y humedad en floración",
-        water,
-        baseline,
-        "Precipitación de verano y humedad relativa durante la floración y la cosecha.",
-      ),
-      factor("Escala del fundo", scale, baseline, "Tamaño del fundo frente al promedio de las parcelas de entrenamiento."),
-    ].sort((a, b) => Math.abs(b.impactPct) - Math.abs(a.impactPct));
+    const factorDefs = [
+      { name: "Historial productivo del fundo", value: history, explanation: `Rendimiento previo, media histórica y experiencia del fundo frente al promedio del dataset (${APF3_MODEL.training.meanYield.toFixed(1)} t/ha).` },
+      { name: "Estrés térmico y señal ENSO", value: thermal, explanation: "Anomalías de temperatura y señal ONI usada por el modelo para el escenario seleccionado." },
+      { name: "Lluvias y humedad en floración", value: water, explanation: "Precipitación de verano y condiciones asociadas al escenario climático." },
+      { name: "Escala del fundo", value: scale, explanation: "Tamaño del fundo frente al promedio de las parcelas de entrenamiento." },
+    ].filter((item) => Math.abs(item.value) > 1e-9 || item.name === "Escala del fundo");
+
+    const factors: Factor[] = factorDefs.map((item) => factor(item.name, item.value, baseline, item.explanation)).sort((a, b) => Math.abs(b.impactPct) - Math.abs(a.impactPct));
 
     const startMonth = 9;
     const weights = Array.from({ length: input.horizon }, (_, i) => {
@@ -162,3 +130,4 @@ export const apf3Engine: SimulationEngine = {
     };
   },
 };
+

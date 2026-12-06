@@ -89,7 +89,7 @@ export async function runSimulationAction(_: ActionState, formData: FormData): P
         corridorId: z.string().optional(),
         campaign: z.string().regex(/^\d{4}-\d{4}$/, "Campaña inválida."),
         climate: z.enum(["neutral", "nino_moderate", "nino_strong", "custom"]),
-        anomalyIndex: z.coerce.number().min(-3).max(3).optional(),
+        anomalyIndex: z.coerce.number().min(-1.6).max(2.5).optional(),
         horizon: z.coerce.number().int().min(1).max(12),
         name: z.string().max(120).optional(),
       })

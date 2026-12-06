@@ -2,7 +2,7 @@
 
 Portal SaaS B2B multiempresa para simular escenarios de clima (rendimiento) y cadena de frío, leer el resultado como rango con nivel de confianza, recibir una acción recomendada y registrarla como decisión.
 
-> El rendimiento de uva de mesa en Ica usa el modelo **APF3** (Ridge entrenado con datos sintéticos). La cadena de frío y los cultivos fuera de dominio siguen usando el motor demo v0. Todos los datos son sintéticos: no representan precisión real. Ver [`MODELO.md`](./MODELO.md).
+> El rendimiento de uva de mesa en Ica usa el modelo **APF3** (Random Forest v3, validado con LOFO/LOCO/origen móvil, entrenado con datos sintéticos). La cadena de frío y los cultivos fuera de dominio siguen usando el motor demo v0. Todos los datos son sintéticos: no representan precisión real. Ver [`MODELO.md`](./MODELO.md).
 
 ## Arranque rápido
 
