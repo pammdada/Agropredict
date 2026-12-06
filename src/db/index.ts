@@ -29,6 +29,7 @@ async function connect(): Promise<DB> {
     const db = drizzlePostgres(client, { schema });
     const { migrate } = await import("drizzle-orm/postgres-js/migrator");
     await migrate(db, { migrationsFolder: MIGRATIONS_DIR });
+    // RLS de Postgres se aplica por migracion/rol dedicado cuando exista app.current_org_id por transaccion.
     return db as unknown as DB;
   }
 
